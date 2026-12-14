@@ -20,7 +20,8 @@
     primaryLang: 'cantonese-mix',
     writingStyle: 'formal-tc',
     domainGlossary: '',
-    skipGuide: false
+    skipGuide: false,
+    leftPanePct: 54
   };
 
   const $ = (id) => document.getElementById(id);
@@ -70,9 +71,11 @@
     try {
       const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
       const parsed = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
-      // Auto-migrate deprecated gemini-2.5-flash to gemini-3.5-flash-lite
-      if (parsed.model === 'gemini-2.5-flash' || parsed.model === 'gemini-2.0-flash' || parsed.model === 'gemini-2.5-pro') {
+      // Auto-migrate deprecated/restricted 2.x models to gemini-3.5-flash-lite
+      const migrated = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-pro'];
+      if (migrated.includes(parsed.model)) {
         parsed.model = 'gemini-3.5-flash-lite';
+        try { localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(parsed)); } catch (_) {}
       }
       return parsed;
     } catch (_) {
@@ -169,12 +172,13 @@
 
   function showLiveAlert(msg, type = 'warning') {
     const el = $('live-alert-banner');
+    const textEl = $('live-alert-text');
     if (!msg) {
       el.classList.add('hidden');
-      el.textContent = '';
+      if (textEl) textEl.textContent = '';
       return;
     }
-    el.textContent = msg;
+    if (textEl) textEl.textContent = msg;
     el.className = `alert-banner ${type === 'error' ? 'error' : type === 'info' ? 'info' : ''}`;
     el.classList.remove('hidden');
   }
@@ -801,6 +805,7 @@
     $('btn-flush-now').disabled = true;
     $('chunk-progress-wrap').classList.add('hidden');
     $('preview-empty-hint').classList.remove('hidden');
+    setPreviewExpanded(false);
     $('audio-meter-fill').style.width = '0%';
     $('capture-stats').textContent = '已結束監看';
   }
@@ -1533,6 +1538,9 @@
     $('btn-clear-file').addEventListener('click', () => setSelectedUploadFile(null));
     $('btn-analyze-file').addEventListener('click', handleAnalyzeUpload);
 
+    // Dismiss alert banner
+    $('btn-dismiss-alert').addEventListener('click', () => showLiveAlert(''));
+
     // Clear history
     $('btn-clear-history').addEventListener('click', () => {
       if (!state.history.length) return;
@@ -1543,8 +1551,68 @@
     });
   }
 
+  function applyLeftPaneWidth(pct) {
+    const clamped = Math.min(78, Math.max(25, Math.round(pct * 10) / 10));
+    const grid = $('workspace-grid');
+    if (grid) {
+      grid.style.setProperty('--left-pane-width', `${clamped}%`);
+    }
+    return clamped;
+  }
+
+  function initSplitResizer() {
+    const grid = $('workspace-grid');
+    const resizer = $('split-resizer');
+    if (!grid || !resizer) return;
+
+    applyLeftPaneWidth(Number(state.settings.leftPanePct) || 54);
+
+    let isDragging = false;
+
+    const updateFromClientX = (clientX) => {
+      const rect = grid.getBoundingClientRect();
+      if (!rect.width) return;
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      const clamped = applyLeftPaneWidth(pct);
+      state.settings.leftPanePct = clamped;
+    };
+
+    resizer.addEventListener('pointerdown', (e) => {
+      if (window.innerWidth <= 900) return;
+      isDragging = true;
+      resizer.classList.add('dragging');
+      grid.classList.add('resizing');
+      try { resizer.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+    });
+
+    resizer.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      updateFromClientX(e.clientX);
+    });
+
+    const endDrag = (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      resizer.classList.remove('dragging');
+      grid.classList.remove('resizing');
+      try { resizer.releasePointerCapture(e.pointerId); } catch (_) {}
+      saveSettingsToStorage();
+    };
+
+    resizer.addEventListener('pointerup', endDrag);
+    resizer.addEventListener('pointercancel', endDrag);
+
+    resizer.addEventListener('dblclick', () => {
+      state.settings.leftPanePct = applyLeftPaneWidth(54);
+      saveSettingsToStorage();
+      showToast('已重設左右版面比例（左 54% / 右 46%）');
+    });
+  }
+
   function init() {
     bindEvents();
+    initSplitResizer();
     updateApiDot();
     renderAll();
     renderHistoryList();

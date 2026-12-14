@@ -146,7 +146,10 @@
         </div>
 
         <!-- Warning / Notice Banner (shown dynamically) -->
-        <div id="live-alert-banner" class="alert-banner hidden" role="alert"></div>
+        <div id="live-alert-banner" class="alert-banner hidden" role="alert">
+          <span id="live-alert-text"></span>
+          <button id="btn-dismiss-alert" class="alert-close" type="button" aria-label="關閉提示">&times;</button>
+        </div>
 
         <!-- Mobile Sub-Tab Bar (only visible < 900px) -->
         <div class="mobile-pane-tabs" role="tablist">
@@ -154,8 +157,8 @@
           <button class="mobile-pane-tab" data-pane="transcript">分段逐字稿</button>
         </div>
 
-        <!-- Two-Column Workspace -->
-        <div class="workspace-grid">
+        <!-- Two-Column Resizable Workspace -->
+        <div id="workspace-grid" class="workspace-grid">
           <!-- LEFT PANE: Live Screen Preview + Real-time Key Takeaways + Full Review -->
           <aside id="pane-insights" class="pane pane-left active-mobile-pane">
             <!-- Live Visual & Audio Monitor Card -->
@@ -225,7 +228,7 @@
                 <p>點按上方「開始監看 Zoom / 短片」，選擇要分享的 Zoom 分頁或整個螢幕並勾選<strong>「分享音訊」</strong>。</p>
                 <div class="guide-steps">
                   <div class="guide-step"><span class="step-num">1</span><span>支援廣東話主力、普通話與中英夾雜，自動轉為流暢繁體書面語</span></div>
-                  <div class="guide-step"><span class="step-num">2</span><span>每 25 秒自動提煉重點與術語解釋，幫你上課當下即時跟上</span></div>
+                  <div class="guide-step"><span class="step-num">2</span><span>每 45 秒自動提煉重點與術語解釋，幫你上課當下即時跟上</span></div>
                   <div class="guide-step"><span class="step-num">3</span><span>自動偵測投影片與短片畫面變化，AI 替你「看完」並寫入筆記</span></div>
                 </div>
               </div>
@@ -248,6 +251,11 @@
               <div id="review-content" class="review-content hidden"></div>
             </div>
           </aside>
+
+          <!-- Draggable Split Resizer -->
+          <div id="split-resizer" class="split-resizer" role="separator" aria-orientation="vertical" aria-label="拖曳調整左右版面大小" title="左右拖曳調整版面寬度（雙擊重設預設比例）">
+            <span class="resizer-grip" aria-hidden="true"></span>
+          </div>
 
           <!-- RIGHT PANE: Segmented Formal Traditional Chinese Transcript -->
           <section id="pane-transcript" class="pane pane-right">
@@ -380,7 +388,6 @@
               <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite（推薦：最新高性價比、廣東話與畫面極準）</option>
               <option value="gemini-3.8-flash">gemini-3.8-flash（進階旗艦 Flash：高難度專業課程）</option>
               <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite（輕量省費）</option>
-              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite（舊版極致省費）</option>
               <option value="custom">自訂模型名稱...</option>
             </select>
             <input id="input-custom-model" type="text" class="text-input hidden" placeholder="輸入模型 ID，例如 gemini-3.5-flash-lite" style="margin-top:8px;" />

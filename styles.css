@@ -575,7 +575,11 @@ button, input, select, textarea {
 }
 
 .alert-banner {
-  padding: 9px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
   font-size: 13px;
   font-weight: 500;
   background: var(--amber-soft);
@@ -596,8 +600,26 @@ button, input, select, textarea {
   border-bottom-color: var(--accent-soft);
 }
 
+.alert-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.alert-close:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.06);
+}
+
 /* ==========================================================================
-   Two-Pane Workspace Grid
+   Two-Pane Resizable Workspace Grid
    ========================================================================== */
 
 .mobile-pane-tabs {
@@ -610,8 +632,13 @@ button, input, select, textarea {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(340px, 43%) minmax(400px, 57%);
+  grid-template-columns: minmax(280px, var(--left-pane-width, 54%)) 8px minmax(280px, 1fr);
   gap: 0;
+}
+
+.workspace-grid.resizing {
+  user-select: none;
+  cursor: col-resize;
 }
 
 .pane {
@@ -623,11 +650,45 @@ button, input, select, textarea {
 
 .pane-left {
   background: var(--bg-page);
-  border-right: 1px solid var(--border);
 }
 
 .pane-right {
   background: var(--bg-surface);
+}
+
+.split-resizer {
+  position: relative;
+  width: 8px;
+  background: var(--bg-subtle);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  z-index: 5;
+}
+
+.split-resizer:hover,
+.split-resizer.dragging {
+  background: var(--accent-soft);
+  border-color: rgba(15, 118, 110, 0.35);
+}
+
+.resizer-grip {
+  width: 3px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  transition: background 0.15s ease, height 0.15s ease;
+}
+
+.split-resizer:hover .resizer-grip,
+.split-resizer.dragging .resizer-grip {
+  background: var(--accent);
+  height: 52px;
 }
 
 .pane-header {
@@ -742,7 +803,7 @@ button, input, select, textarea {
   background: #141312;
   border-top: 1px solid var(--border);
   aspect-ratio: 16 / 9;
-  max-height: 200px;
+  max-height: 155px;
   width: 100%;
   display: grid;
   place-items: center;
@@ -1688,6 +1749,9 @@ button, input, select, textarea {
   }
   .workspace-grid {
     grid-template-columns: 1fr;
+  }
+  .split-resizer {
+    display: none;
   }
   .pane {
     display: none;
