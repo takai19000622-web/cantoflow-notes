@@ -1608,6 +1608,26 @@ button, input, select, textarea {
   font-weight: 500;
 }
 
+.stt-section {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stt-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-hover);
+}
+
+.stt-extra-fields {
+  margin-top: 4px;
+}
+
 .api-test-result {
   padding: 9px 12px;
   border-radius: var(--radius-sm);

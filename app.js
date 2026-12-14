@@ -10,10 +10,63 @@
   const STORAGE_SETTINGS_KEY = 'cantoflow_settings_v1';
   const STORAGE_HISTORY_KEY = 'cantoflow_history_v1';
 
+  const $ = (id) => document.getElementById(id);
+  const AI = window.CantoFlowAI;
+  const { formatSec, estimateCost, PROVIDER_PRESETS, STT_PRESETS } = AI;
+
+  function buildDefaultProviders() {
+    return {
+      gemini: {
+        apiKey: '',
+        baseUrl: PROVIDER_PRESETS.gemini.defaultBaseUrl,
+        model: PROVIDER_PRESETS.gemini.defaultModel,
+        customModel: '',
+        supportsVision: true
+      },
+      openai: {
+        apiKey: '',
+        baseUrl: PROVIDER_PRESETS.openai.defaultBaseUrl,
+        model: PROVIDER_PRESETS.openai.defaultModel,
+        customModel: '',
+        supportsVision: true
+      },
+      openrouter: {
+        apiKey: '',
+        baseUrl: PROVIDER_PRESETS.openrouter.defaultBaseUrl,
+        model: PROVIDER_PRESETS.openrouter.defaultModel,
+        customModel: '',
+        supportsVision: true
+      },
+      anthropic: {
+        apiKey: '',
+        baseUrl: PROVIDER_PRESETS.anthropic.defaultBaseUrl,
+        model: PROVIDER_PRESETS.anthropic.defaultModel,
+        customModel: '',
+        supportsVision: true
+      },
+      'openai-compatible': {
+        apiKey: '',
+        baseUrl: PROVIDER_PRESETS['openai-compatible'].defaultBaseUrl,
+        model: PROVIDER_PRESETS['openai-compatible'].defaultModel,
+        customModel: '',
+        supportsVision: false
+      }
+    };
+  }
+
+  function buildDefaultStt() {
+    return {
+      provider: 'groq',
+      apiKey: '',
+      baseUrl: STT_PRESETS.groq.baseUrl,
+      model: STT_PRESETS.groq.defaultModel
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    apiKey: '',
-    model: 'gemini-3.5-flash-lite',
-    customModel: '',
+    activeProvider: 'gemini',
+    providers: buildDefaultProviders(),
+    stt: buildDefaultStt(),
     intervalSec: 45,
     maxFrameWidth: 768,
     thinkingLevel: 'minimal',
@@ -23,9 +76,6 @@
     skipGuide: false,
     leftPanePct: 54
   };
-
-  const $ = (id) => document.getElementById(id);
-  const { formatSec, estimateCost, getModelPricing } = window.CantoFlowGemini;
 
   const state = {
     settings: loadSettings(),
@@ -39,7 +89,9 @@
     isDemoRunning: false,
     previewExpanded: false,
     consecutiveSilentChunks: 0,
-    isAutoFinishing: false
+    isAutoFinishing: false,
+    modalDraftProviders: null,
+    modalCurrentProvider: 'gemini'
   };
 
   function createEmptyUsage() {
@@ -48,6 +100,7 @@
       outputTokens: 0,
       thoughtTokens: 0,
       cachedTokens: 0,
+      sttUsd: 0,
       requests: 0
     };
   }
@@ -59,10 +112,10 @@
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       durationSec: 0,
-      chapters: [],   // [{ id, title, startSec, languages, segments: [{ id, startSec, endSec, text, visualSummary, thumbDataUrl }] }]
-      takeaways: [],  // [{ id, startSec, segmentId, tag, point, detail }]
-      glossary: [],   // [{ term, explanation }]
-      review: null,   // { executive_summary, key_chapters, action_items, review_questions }
+      chapters: [],
+      takeaways: [],
+      glossary: [],
+      review: null,
       usage: createEmptyUsage()
     };
   }
@@ -70,16 +123,50 @@
   function loadSettings() {
     try {
       const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
-      const parsed = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
-      // Auto-migrate deprecated/restricted 2.x models to gemini-3.5-flash-lite
-      const migrated = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-pro'];
-      if (migrated.includes(parsed.model)) {
-        parsed.model = 'gemini-3.5-flash-lite';
-        try { localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(parsed)); } catch (_) {}
+      const parsed = raw ? JSON.parse(raw) : {};
+      const defaults = {
+        ...DEFAULT_SETTINGS,
+        providers: buildDefaultProviders(),
+        stt: buildDefaultStt()
+      };
+      const merged = { ...defaults, ...parsed };
+
+      // Deep-merge providers safely
+      const defaultProviders = buildDefaultProviders();
+      merged.providers = {};
+      for (const pid of Object.keys(defaultProviders)) {
+        merged.providers[pid] = {
+          ...defaultProviders[pid],
+          ...((parsed.providers && parsed.providers[pid]) || {})
+        };
       }
-      return parsed;
+      merged.stt = { ...buildDefaultStt(), ...(parsed.stt || {}) };
+
+      // Migrate legacy v1 Gemini fields cleanly so existing user keeps their saved API key
+      if (parsed.apiKey && !merged.providers.gemini.apiKey) {
+        merged.providers.gemini.apiKey = parsed.apiKey;
+      }
+      if (parsed.model && (!parsed.providers || !parsed.providers.gemini)) {
+        merged.providers.gemini.model = parsed.model;
+        merged.providers.gemini.customModel = parsed.customModel || '';
+      }
+
+      // Auto-migrate deprecated/restricted Gemini 2.x models to gemini-3.5-flash-lite
+      const migrated = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-pro'];
+      if (migrated.includes(merged.providers.gemini.model)) {
+        merged.providers.gemini.model = 'gemini-3.5-flash-lite';
+      }
+
+      if (!PROVIDER_PRESETS[merged.activeProvider]) {
+        merged.activeProvider = 'gemini';
+      }
+      return merged;
     } catch (_) {
-      return { ...DEFAULT_SETTINGS };
+      return {
+        ...DEFAULT_SETTINGS,
+        providers: buildDefaultProviders(),
+        stt: buildDefaultStt()
+      };
     }
   }
 
@@ -89,11 +176,66 @@
     } catch (_) {}
   }
 
-  function getActiveModel() {
-    if (state.settings.model === 'custom' && state.settings.customModel.trim()) {
-      return state.settings.customModel.trim();
+  function getActiveProviderConfig() {
+    const pid = state.settings.activeProvider || 'gemini';
+    const preset = PROVIDER_PRESETS[pid] || PROVIDER_PRESETS.gemini;
+    const saved = (state.settings.providers && state.settings.providers[pid]) || {};
+    const selectedModel = saved.model || preset.defaultModel;
+    const resolvedModel =
+      selectedModel === 'custom'
+        ? ((saved.customModel || '').trim() || preset.defaultModel)
+        : selectedModel;
+
+    return {
+      provider: pid,
+      providerName: preset.shortName,
+      apiKey: (saved.apiKey || '').trim(),
+      baseUrl: (saved.baseUrl || preset.defaultBaseUrl).trim(),
+      model: resolvedModel,
+      supportsVision: saved.supportsVision !== undefined ? !!saved.supportsVision : preset.supportsVision
+    };
+  }
+
+  function getActiveSttConfig() {
+    const pCfg = getActiveProviderConfig();
+    const stt = state.settings.stt || buildDefaultStt();
+    const sttPid = (pCfg.provider === 'openai' && (!stt.provider || stt.provider === 'same-openai'))
+      ? 'same-openai'
+      : (stt.provider === 'same-openai' && pCfg.provider !== 'openai' ? 'groq' : (stt.provider || 'groq'));
+
+    if (sttPid === 'same-openai') {
+      return {
+        provider: 'same-openai',
+        providerLabel: 'OpenAI (共用金鑰)',
+        apiKey: pCfg.apiKey,
+        baseUrl: pCfg.baseUrl || STT_PRESETS['same-openai'].baseUrl,
+        model: stt.model || STT_PRESETS['same-openai'].defaultModel,
+        costPerMinUsd: STT_PRESETS['same-openai'].costPerMinUsd
+      };
     }
-    return state.settings.model === 'custom' ? 'gemini-3.5-flash-lite' : state.settings.model;
+    const preset = STT_PRESETS[sttPid] || STT_PRESETS.groq;
+    return {
+      provider: sttPid,
+      providerLabel: preset.name,
+      apiKey: (stt.apiKey || '').trim(),
+      baseUrl: (sttPid === 'custom' ? (stt.baseUrl || preset.baseUrl) : preset.baseUrl).trim(),
+      model: (stt.model || preset.defaultModel).trim(),
+      costPerMinUsd: preset.costPerMinUsd
+    };
+  }
+
+  function hasActiveCredentials() {
+    const cfg = getActiveProviderConfig();
+    if (cfg.apiKey) return true;
+    // Allow local Ollama / LM Studio without an API key
+    if (cfg.provider === 'openai-compatible' && (cfg.baseUrl.includes('localhost') || cfg.baseUrl.includes('127.0.0.1'))) {
+      return true;
+    }
+    return false;
+  }
+
+  function getActiveModel() {
+    return getActiveProviderConfig().model;
   }
 
   function loadHistory() {
@@ -191,9 +333,12 @@
 
   function updateApiDot() {
     const dot = $('api-key-dot');
-    const hasKey = !!(state.settings.apiKey && state.settings.apiKey.trim());
-    dot.className = `api-dot ${hasKey ? 'ready' : 'missing'}`;
-    dot.title = hasKey ? '已設定 Gemini API Key' : '尚未設定 Gemini API Key';
+    const cfg = getActiveProviderConfig();
+    const ready = hasActiveCredentials();
+    dot.className = `api-dot ${ready ? 'ready' : 'missing'}`;
+    dot.title = ready
+      ? `已設定 ${cfg.providerName}（${cfg.model}）`
+      : `尚未設定 ${cfg.providerName} API Key`;
   }
 
   function escapeHtml(str) {
@@ -232,19 +377,20 @@
     state.session.usage.outputTokens += Number(u.outputTokens || 0);
     state.session.usage.thoughtTokens += Number(u.thoughtTokens || 0);
     state.session.usage.cachedTokens += Number(u.cachedTokens || 0);
+    state.session.usage.sttUsd = Number(state.session.usage.sttUsd || 0) + Number(u.sttUsd || 0);
     state.session.usage.requests += 1;
     renderUsage();
   }
 
   function renderUsage() {
     const u = state.session.usage || createEmptyUsage();
-    const model = getActiveModel();
+    const cfg = getActiveProviderConfig();
     const totalTok = u.inputTokens + u.outputTokens + u.thoughtTokens;
-    const { usd, hkd, pricing } = estimateCost(u, model);
+    const { usd, hkd, pricing } = estimateCost(u, cfg.model, cfg.provider);
 
     $('usage-tokens-short').textContent = formatTokensShort(totalTok);
     $('usage-hkd-short').textContent = `HK$${hkd < 0.01 && hkd > 0 ? hkd.toFixed(3) : hkd.toFixed(2)}`;
-    $('usage-model-badge').textContent = pricing.label || model;
+    $('usage-model-badge').textContent = `${cfg.providerName} · ${pricing.label || cfg.model}`;
     $('usage-input-val').textContent = u.inputTokens.toLocaleString('en-US');
     $('usage-output-val').textContent = u.outputTokens.toLocaleString('en-US');
     $('usage-thought-val').textContent = u.thoughtTokens.toLocaleString('en-US');
@@ -253,7 +399,9 @@
 
     const tags = [
       `${state.settings.maxFrameWidth || 768}px 截圖${(state.settings.maxFrameWidth || 768) === 768 ? '（省 50%）' : ''}`,
-      `${(state.settings.thinkingLevel || 'minimal') === 'minimal' ? 'Minimal 思考（省費）' : 'Low 思考'}`,
+      cfg.provider === 'gemini'
+        ? `${(state.settings.thinkingLevel || 'minimal') === 'minimal' ? 'Minimal 思考' : 'Low 思考'}`
+        : `STT: ${getActiveSttConfig().model}`,
       `每 ${state.settings.intervalSec || 45}s 整理`
     ];
     $('usage-savings-tags').innerHTML = tags.map((t) => `<span class="saving-tag">${escapeHtml(t)}</span>`).join('');
@@ -625,9 +773,11 @@
 
       try {
         const lastCh = state.session.chapters[state.session.chapters.length - 1];
-        const { data: result, usage } = await window.CantoFlowGemini.analyzeLiveChunk({
-          apiKey: state.settings.apiKey,
-          model: getActiveModel(),
+        const providerConfig = getActiveProviderConfig();
+        const sttConfig = getActiveSttConfig();
+        const { data: result, usage } = await AI.analyzeLiveChunk({
+          providerConfig,
+          sttConfig,
           audioBlob: chunk.audioBlob,
           audioMimeType: chunk.mimeType,
           frames: chunk.frames,
@@ -671,10 +821,22 @@
   function handleStartLiveClick() {
     stopDemoIfRunning();
 
-    if (!state.settings.apiKey || !state.settings.apiKey.trim()) {
-      showToast('請先填入你的 Gemini API Key，或點右上角「體驗示範」先試看效果');
+    if (!hasActiveCredentials()) {
+      const cfg = getActiveProviderConfig();
+      showToast(`請先在「設定」填入 ${cfg.providerName} API Key，或點右上角「體驗示範」先試看效果`);
       openSettingsModal();
       return;
+    }
+
+    const cfg = getActiveProviderConfig();
+    if (cfg.provider !== 'gemini') {
+      const stt = getActiveSttConfig();
+      const hasStt = Boolean(stt.apiKey || (stt.baseUrl && (stt.baseUrl.includes('localhost') || stt.baseUrl.includes('127.0.0.1'))));
+      if (!hasStt) {
+        showToast(`使用 ${cfg.providerName} 時需同時配置語音轉文字（STT）金鑰（例如 Groq Whisper）`);
+        openSettingsModal();
+        return;
+      }
     }
 
     if (state.settings.skipGuide) {
@@ -833,7 +995,7 @@
     if (!state.session.chapters.length) return;
 
     // In demo mode without API key, populate the curated demo review immediately
-    if (!state.settings.apiKey || !state.settings.apiKey.trim()) {
+    if (!hasActiveCredentials()) {
       if (state.session.id.startsWith('demo_')) {
         state.session.review = DEMO_REVIEW_DATA;
         recordUsage({ inputTokens: 1620, outputTokens: 640, thoughtTokens: 140 });
@@ -842,7 +1004,7 @@
         showToast('已生成示範課程的完整重點回顧！');
         return;
       }
-      showToast('需要設定 Gemini API Key 才能生成 AI 重點回顧');
+      showToast('請先在「設定」填入 AI API Key 才能生成重點回顧');
       openSettingsModal();
       return;
     }
@@ -853,9 +1015,8 @@
     switchLeftSubtab('review');
 
     try {
-      const { data: review, usage } = await window.CantoFlowGemini.generateSessionReview({
-        apiKey: state.settings.apiKey,
-        model: getActiveModel(),
+      const { data: review, usage } = await AI.generateSessionReview({
+        providerConfig: getActiveProviderConfig(),
         sessionTitle: state.session.title,
         chapters: state.session.chapters,
         glossary: state.session.glossary
@@ -896,8 +1057,8 @@
     const file = state.selectedUploadFile;
     if (!file) return;
 
-    if (!state.settings.apiKey || !state.settings.apiKey.trim()) {
-      showToast('請先設定 Gemini API Key 才能分析影片或錄音檔');
+    if (!hasActiveCredentials()) {
+      showToast('請先在「設定」填入 API Key 才能分析影片或錄音檔');
       openSettingsModal();
       return;
     }
@@ -909,9 +1070,9 @@
 
     try {
       const videoFps = Number($('select-video-fps').value) || 0.5;
-      const { data, usage } = await window.CantoFlowGemini.analyzeUploadedFile({
-        apiKey: state.settings.apiKey,
-        model: getActiveModel(),
+      const { data, usage } = await AI.analyzeUploadedFile({
+        providerConfig: getActiveProviderConfig(),
+        sttConfig: getActiveSttConfig(),
         file,
         contextHint: $('upload-context-hint').value || '',
         videoFps,
@@ -932,6 +1093,7 @@
           outputTokens: usage.outputTokens || 0,
           thoughtTokens: usage.thoughtTokens || 0,
           cachedTokens: usage.cachedTokens || 0,
+          sttUsd: usage.sttUsd || 0,
           requests: 1
         };
       }
@@ -1323,11 +1485,167 @@
     $('pane-transcript').classList.toggle('active-mobile-pane', pane === 'transcript');
   }
 
+  function saveModalCurrentProviderDraft() {
+    if (!state.modalDraftProviders || !state.modalCurrentProvider) return;
+    const pid = state.modalCurrentProvider;
+    state.modalDraftProviders[pid] = {
+      ...(state.modalDraftProviders[pid] || {}),
+      apiKey: $('input-api-key').value.trim(),
+      baseUrl: $('input-base-url').value.trim() || PROVIDER_PRESETS[pid].defaultBaseUrl,
+      model: $('select-model').value,
+      customModel: $('input-custom-model').value.trim(),
+      supportsVision: $('toggle-provider-vision').checked
+    };
+  }
+
+  function populateSttDropdown(mainProviderId, selectedSttId) {
+    const sttSelect = $('select-stt-provider');
+    const options = [];
+    if (mainProviderId === 'openai') {
+      options.push({ id: 'same-openai', label: STT_PRESETS['same-openai'].name });
+    }
+    options.push(
+      { id: 'groq', label: STT_PRESETS.groq.name },
+      { id: 'openai', label: STT_PRESETS.openai.name },
+      { id: 'custom', label: STT_PRESETS.custom.name }
+    );
+    sttSelect.innerHTML = options.map((o) => `<option value="${o.id}">${escapeHtml(o.label)}</option>`).join('');
+
+    let target = selectedSttId;
+    if (mainProviderId === 'openai' && (!target || target === 'same-openai')) {
+      target = 'same-openai';
+    } else if (!options.some((o) => o.id === target)) {
+      target = mainProviderId === 'openai' ? 'same-openai' : 'groq';
+    }
+    sttSelect.value = target;
+    updateSttExtraFields(target, false);
+  }
+
+  function updateSttExtraFields(sttId, resetDefaults) {
+    const extra = $('stt-extra-fields');
+    const baseGroup = $('group-stt-base-url');
+    const isSame = sttId === 'same-openai';
+    extra.classList.toggle('hidden', isSame);
+    baseGroup.classList.toggle('hidden', sttId !== 'custom');
+
+    const preset = STT_PRESETS[sttId] || STT_PRESETS.groq;
+    $('input-stt-key').placeholder = preset.keyPlaceholder || '輸入 API Key';
+    if (resetDefaults) {
+      $('input-stt-model').value = preset.defaultModel || '';
+      $('input-stt-base-url').value = preset.baseUrl || '';
+    }
+  }
+
+  function populateProviderFields(providerId) {
+    state.modalCurrentProvider = providerId;
+    const preset = PROVIDER_PRESETS[providerId] || PROVIDER_PRESETS.gemini;
+    const draft = (state.modalDraftProviders && state.modalDraftProviders[providerId]) || {};
+
+    $('label-api-key').textContent = `${preset.shortName} API Key`;
+    $('input-api-key').value = draft.apiKey || '';
+    $('input-api-key').placeholder = preset.keyPlaceholder || '輸入 API Key';
+    $('input-api-key').type = 'password';
+    $('btn-toggle-key-vis').textContent = '顯示';
+
+    const linkEl = $('link-provider-key');
+    if (preset.keyUrl) {
+      linkEl.href = preset.keyUrl;
+      linkEl.classList.remove('hidden');
+    } else {
+      linkEl.classList.add('hidden');
+    }
+
+    // Show Base URL for non-Gemini providers
+    const showBaseUrl = providerId !== 'gemini';
+    $('group-base-url').classList.toggle('hidden', !showBaseUrl);
+    $('input-base-url').value = draft.baseUrl || preset.defaultBaseUrl;
+    $('input-base-url').placeholder = preset.defaultBaseUrl;
+
+    // Populate model dropdown
+    const sel = $('select-model');
+    sel.innerHTML = [
+      ...preset.models.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`),
+      '<option value="custom">自訂模型 ID...</option>'
+    ].join('');
+
+    const targetModel = draft.model || preset.defaultModel;
+    const hasModelOption = preset.models.some((m) => m.id === targetModel);
+    if (hasModelOption) {
+      sel.value = targetModel;
+      $('input-custom-model').value = draft.customModel || '';
+      $('input-custom-model').classList.add('hidden');
+    } else {
+      sel.value = 'custom';
+      $('input-custom-model').value = draft.customModel || (targetModel === 'custom' ? '' : targetModel);
+      $('input-custom-model').classList.remove('hidden');
+    }
+
+    // Show vision checkbox for OpenRouter & custom OpenAI-compatible endpoints
+    const showVisionToggle = providerId === 'openai-compatible' || providerId === 'openrouter';
+    $('group-provider-vision').classList.toggle('hidden', !showVisionToggle);
+    $('toggle-provider-vision').checked = draft.supportsVision !== undefined ? !!draft.supportsVision : preset.supportsVision;
+
+    // Show Gemini thinking level only for Gemini; show STT panel for non-Gemini
+    $('group-thinking-level').classList.toggle('hidden', providerId !== 'gemini');
+    $('stt-section').classList.toggle('hidden', providerId === 'gemini');
+
+    if (providerId !== 'gemini') {
+      const savedStt = state.settings.stt || buildDefaultStt();
+      populateSttDropdown(providerId, savedStt.provider);
+      $('input-stt-key').value = savedStt.apiKey || '';
+      $('input-stt-model').value = savedStt.model || (STT_PRESETS[$('select-stt-provider').value]?.defaultModel || 'whisper-large-v3-turbo');
+      $('input-stt-base-url').value = savedStt.baseUrl || (STT_PRESETS[$('select-stt-provider').value]?.baseUrl || '');
+    }
+  }
+
+  function readModalProviderConfig() {
+    const pid = $('select-provider').value || 'gemini';
+    const preset = PROVIDER_PRESETS[pid] || PROVIDER_PRESETS.gemini;
+    const selModel = $('select-model').value;
+    const model = selModel === 'custom'
+      ? ($('input-custom-model').value.trim() || preset.defaultModel)
+      : selModel;
+    return {
+      provider: pid,
+      providerName: preset.shortName,
+      apiKey: $('input-api-key').value.trim(),
+      baseUrl: ($('input-base-url').value.trim() || preset.defaultBaseUrl),
+      model,
+      supportsVision: (pid === 'openai-compatible' || pid === 'openrouter')
+        ? $('toggle-provider-vision').checked
+        : preset.supportsVision
+    };
+  }
+
+  function readModalSttConfig(mainCfg) {
+    const sttPid = $('select-stt-provider').value || 'groq';
+    if (sttPid === 'same-openai') {
+      return {
+        provider: 'same-openai',
+        providerLabel: 'OpenAI (共用金鑰)',
+        apiKey: mainCfg.apiKey,
+        baseUrl: mainCfg.baseUrl || STT_PRESETS['same-openai'].baseUrl,
+        model: STT_PRESETS['same-openai'].defaultModel,
+        costPerMinUsd: STT_PRESETS['same-openai'].costPerMinUsd
+      };
+    }
+    const preset = STT_PRESETS[sttPid] || STT_PRESETS.groq;
+    return {
+      provider: sttPid,
+      providerLabel: preset.name,
+      apiKey: $('input-stt-key').value.trim(),
+      baseUrl: (sttPid === 'custom' ? ($('input-stt-base-url').value.trim() || preset.baseUrl) : preset.baseUrl),
+      model: $('input-stt-model').value.trim() || preset.defaultModel,
+      costPerMinUsd: preset.costPerMinUsd
+    };
+  }
+
   function openSettingsModal() {
-    $('input-api-key').value = state.settings.apiKey || '';
-    $('select-model').value = state.settings.model || 'gemini-3.5-flash-lite';
-    $('input-custom-model').value = state.settings.customModel || '';
-    $('input-custom-model').classList.toggle('hidden', state.settings.model !== 'custom');
+    state.modalDraftProviders = JSON.parse(JSON.stringify(state.settings.providers || buildDefaultProviders()));
+    const activePid = state.settings.activeProvider || 'gemini';
+    $('select-provider').value = activePid;
+    populateProviderFields(activePid);
+
     $('select-interval').value = String(state.settings.intervalSec || 45);
     $('select-frame-width').value = String(state.settings.maxFrameWidth || 768);
     $('select-thinking-level').value = state.settings.thinkingLevel || 'minimal';
@@ -1449,13 +1767,34 @@
       inp.type = isPwd ? 'text' : 'password';
       $('btn-toggle-key-vis').textContent = isPwd ? '隱藏' : '顯示';
     });
+    $('select-provider').addEventListener('change', (e) => {
+      saveModalCurrentProviderDraft();
+      populateProviderFields(e.target.value);
+      $('api-test-result').classList.add('hidden');
+    });
+    $('select-stt-provider').addEventListener('change', (e) => {
+      updateSttExtraFields(e.target.value, true);
+    });
     $('select-model').addEventListener('change', (e) => {
       $('input-custom-model').classList.toggle('hidden', e.target.value !== 'custom');
     });
     $('btn-save-settings').addEventListener('click', () => {
-      state.settings.apiKey = $('input-api-key').value.trim();
-      state.settings.model = $('select-model').value;
-      state.settings.customModel = $('input-custom-model').value.trim();
+      saveModalCurrentProviderDraft();
+      const activePid = $('select-provider').value || 'gemini';
+      state.settings.activeProvider = activePid;
+      state.settings.providers = state.modalDraftProviders;
+
+      if (activePid !== 'gemini') {
+        const sttPid = $('select-stt-provider').value || 'groq';
+        const sttPreset = STT_PRESETS[sttPid] || STT_PRESETS.groq;
+        state.settings.stt = {
+          provider: sttPid,
+          apiKey: sttPid === 'same-openai' ? '' : $('input-stt-key').value.trim(),
+          baseUrl: sttPid === 'custom' ? ($('input-stt-base-url').value.trim() || sttPreset.baseUrl) : sttPreset.baseUrl,
+          model: sttPid === 'same-openai' ? sttPreset.defaultModel : ($('input-stt-model').value.trim() || sttPreset.defaultModel)
+        };
+      }
+
       state.settings.intervalSec = Number($('select-interval').value) || 45;
       state.settings.maxFrameWidth = Number($('select-frame-width').value) || 768;
       state.settings.thinkingLevel = $('select-thinking-level').value || 'minimal';
@@ -1470,18 +1809,18 @@
       updateApiDot();
       renderUsage();
       $('settings-modal').classList.add('hidden');
-      showToast('設定與省費優化已儲存');
+      const cfg = getActiveProviderConfig();
+      showToast(`已切換並儲存：${cfg.providerName}（${cfg.model}）`);
     });
     $('btn-test-api').addEventListener('click', async () => {
       const resBox = $('api-test-result');
-      const key = $('input-api-key').value.trim();
-      const selModel = $('select-model').value;
-      const model = selModel === 'custom' ? ($('input-custom-model').value.trim() || 'gemini-3.5-flash-lite') : selModel;
+      const providerConfig = readModalProviderConfig();
+      const sttConfig = readModalSttConfig(providerConfig);
       resBox.className = 'api-test-result';
-      resBox.textContent = '正在測試與 Gemini API 連線...';
+      resBox.textContent = `正在測試 ${providerConfig.providerName}（${providerConfig.model}）連線...`;
       resBox.classList.remove('hidden');
       try {
-        const res = await window.CantoFlowGemini.testApiConnection({ apiKey: key, model });
+        const res = await AI.testConnection({ providerConfig, sttConfig });
         resBox.className = 'api-test-result ok';
         resBox.textContent = `✓ ${res.message || '連線成功！'}`;
       } catch (err) {

@@ -365,32 +365,47 @@
   <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="settings-title">設定與 AI 省費優化</h2>
+        <h2 id="settings-title">設定與 AI 供應商管理</h2>
         <button id="btn-close-settings" class="icon-btn" aria-label="關閉設定">&times;</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label for="input-api-key">Gemini API Key <span class="required-tag">必填（實時功能）</span></label>
+          <label for="select-provider">主要 AI 供應商</label>
+          <select id="select-provider" class="select-input">
+            <option value="gemini" selected>Google Gemini（預設・原生聲＋畫一體化，只需一組 Key）</option>
+            <option value="openai">OpenAI 官方（GPT ＋ 內建 Whisper，只需一組 Key）</option>
+            <option value="openrouter">OpenRouter（一組 Key 任選 Claude / GPT / DeepSeek / Qwen）</option>
+            <option value="anthropic">Anthropic Claude（官方 API・繁體書面語極佳）</option>
+            <option value="openai-compatible">自訂 OpenAI 相容端點（DeepSeek / Groq / Qwen / 本機 Ollama）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="input-api-key">
+            <span id="label-api-key">Gemini API Key</span>
+            <span id="tag-key-required" class="required-tag">本機加密保存</span>
+          </label>
           <div class="input-with-action">
             <input id="input-api-key" type="password" class="text-input" placeholder="AIzaSy..." autocomplete="off" />
             <button id="btn-toggle-key-vis" class="btn btn-xs btn-ghost" type="button">顯示</button>
           </div>
           <p class="field-hint">
-            金鑰僅儲存在你的瀏覽器本機（localStorage），直接與 Google Gemini API 通訊，不經任何第三方伺服器。可於
-            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 免費申請。
+            各供應商的金鑰會分開保存在你瀏覽器本機（切換供應商不會覆蓋原本的金鑰），直接連線目標 API。
+            <a id="link-provider-key" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">前往申請金鑰</a>
           </p>
+        </div>
+
+        <div id="group-base-url" class="form-group hidden">
+          <label for="input-base-url">API Base URL（端點網址）</label>
+          <input id="input-base-url" type="url" class="text-input" placeholder="https://api.openai.com/v1" />
+          <p class="field-hint">可填入代理站網址或本機 Ollama（例如 <code>http://localhost:11434/v1</code>）。</p>
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="select-model">Gemini 模型</label>
-            <select id="select-model" class="select-input">
-              <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite（推薦：最新高性價比、廣東話與畫面極準）</option>
-              <option value="gemini-3.8-flash">gemini-3.8-flash（進階旗艦 Flash：高難度專業課程）</option>
-              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite（輕量省費）</option>
-              <option value="custom">自訂模型名稱...</option>
-            </select>
-            <input id="input-custom-model" type="text" class="text-input hidden" placeholder="輸入模型 ID，例如 gemini-3.5-flash-lite" style="margin-top:8px;" />
+            <label for="select-model">模型選擇</label>
+            <select id="select-model" class="select-input"></select>
+            <input id="input-custom-model" type="text" class="text-input hidden" placeholder="輸入完整 Model ID" style="margin-top:8px;" />
           </div>
 
           <div class="form-group">
@@ -404,17 +419,55 @@
           </div>
         </div>
 
+        <div id="group-provider-vision" class="hidden">
+          <label class="checkbox-row">
+            <input id="toggle-provider-vision" type="checkbox" checked />
+            <span>此模型支援「看圖片」（會將 Zoom 投影片／短片截圖一併傳送給模型；若用 DeepSeek 等純文字模型請取消勾選）</span>
+          </label>
+        </div>
+
+        <!-- Pluggable Speech-to-Text (STT) Panel for Non-Gemini Providers -->
+        <div id="stt-section" class="stt-section hidden">
+          <div class="stt-section-title">語音轉文字（STT）配搭設定</div>
+          <p class="field-hint" style="margin-bottom:8px;">
+            非 Gemini 模型需先透過 Whisper 端點將 Zoom 語音轉為文字，再由上方主模型結合畫面整理重點與書面語逐字稿。
+          </p>
+          <div class="form-group">
+            <label for="select-stt-provider">語音轉文字引擎</label>
+            <select id="select-stt-provider" class="select-input"></select>
+          </div>
+          <div id="stt-extra-fields" class="stt-extra-fields">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="input-stt-key">STT API Key</label>
+                <input id="input-stt-key" type="password" class="text-input" placeholder="gsk_... 或 sk-..." autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="input-stt-model">STT 模型</label>
+                <input id="input-stt-model" type="text" class="text-input" placeholder="whisper-large-v3-turbo" />
+              </div>
+            </div>
+            <div id="group-stt-base-url" class="form-group hidden" style="margin-top:8px;">
+              <label for="input-stt-base-url">STT Base URL（須相容 /audio/transcriptions）</label>
+              <input id="input-stt-base-url" type="url" class="text-input" placeholder="https://api.groq.com/openai/v1" />
+            </div>
+            <p class="field-hint" style="margin-top:6px;">
+              推薦 <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Whisper</a>：廣東話準確、速度極快且提供免費額度。
+            </p>
+          </div>
+        </div>
+
         <div class="form-row">
           <div class="form-group">
             <label for="select-frame-width">畫面截圖解析度（省 Token 優化）</label>
             <select id="select-frame-width" class="select-input">
-              <option value="768" selected>768px 經濟清晰（推薦：每張僅 258 tokens，省 50%）</option>
-              <option value="1024">1024px 高清細字（每張 516 tokens，適合極小程式碼）</option>
+              <option value="768" selected>768px 經濟清晰（推薦：省 50% 圖片 Token）</option>
+              <option value="1024">1024px 高清細字（適合極小程式碼）</option>
             </select>
           </div>
 
-          <div class="form-group">
-            <label for="select-thinking-level">即時整理思考深度</label>
+          <div id="group-thinking-level" class="form-group">
+            <label for="select-thinking-level">即時整理思考深度（Gemini）</label>
             <select id="select-thinking-level" class="select-input">
               <option value="minimal" selected>Minimal 極速省費（推薦：省 30–50% Output Token）</option>
               <option value="low">Low 輕度推理（複雜邏輯課程）</option>
@@ -495,7 +548,7 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="capture.js"></script>
-  <script src="gemini.js"></script>
+  <script src="ai-engine.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
