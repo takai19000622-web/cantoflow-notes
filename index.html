@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>粵聽筆記 CantoFlow — 廣東話・普通話・英文即時學習與會議助手</title>
+  <meta name="description" content="專為香港廣東話、普通話、英文三語課堂與 Zoom 會議打造的即時重點整理、畫面監看與分段繁體書面語逐字稿工具。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">粵聽筆記 <span class="brand-sub">CantoFlow</span></h1>
+          </div>
+        </div>
+
+        <nav class="mode-tabs" role="tablist" aria-label="功能模式">
+          <button id="tab-live" class="mode-tab active" role="tab" aria-selected="true" data-mode="live">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            即時 Zoom 監看
+          </button>
+          <button id="tab-upload" class="mode-tab" role="tab" aria-selected="false" data-mode="upload">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            短片／錄影分析
+          </button>
+          <button id="tab-history" class="mode-tab" role="tab" aria-selected="false" data-mode="history">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
+            歷史筆記
+            <span id="history-count-badge" class="count-badge hidden">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="usage-wrap">
+          <button id="btn-usage-pill" class="usage-pill" type="button" title="檢視本次筆記的即時 Token 消耗與估算港幣費用">
+            <span id="usage-tokens-short" class="tabular-nums">0 tok</span>
+            <span class="usage-sep">·</span>
+            <span id="usage-hkd-short" class="usage-hkd tabular-nums">HK$0.00</span>
+          </button>
+          <div id="usage-popover" class="usage-popover hidden" role="dialog" aria-label="Token 與費用明細">
+            <div class="usage-pop-header">
+              <span>本次 Token 與費用估算</span>
+              <span id="usage-model-badge" class="usage-model-badge">3.5 Flash-Lite</span>
+            </div>
+            <div class="usage-grid">
+              <div class="usage-stat">
+                <span class="usage-stat-label">輸入 Input</span>
+                <strong id="usage-input-val" class="tabular-nums">0</strong>
+              </div>
+              <div class="usage-stat">
+                <span class="usage-stat-label">輸出 Output</span>
+                <strong id="usage-output-val" class="tabular-nums">0</strong>
+              </div>
+              <div class="usage-stat">
+                <span class="usage-stat-label">思考 Thinking</span>
+                <strong id="usage-thought-val" class="tabular-nums">0</strong>
+              </div>
+              <div class="usage-stat">
+                <span class="usage-stat-label">API 請求次數</span>
+                <strong id="usage-reqs-val" class="tabular-nums">0 次</strong>
+              </div>
+            </div>
+            <div class="usage-cost-row">
+              <span>估算付費費用</span>
+              <strong id="usage-cost-detail" class="tabular-nums">HK$0.00 ($0.0000 USD)</strong>
+            </div>
+            <div id="usage-savings-tags" class="usage-savings-tags"></div>
+            <p class="usage-footnote">按 Google AI Studio 付費標準估算；若使用免費層額度則實際費用為 HK$0。</p>
+          </div>
+        </div>
+
+        <div id="status-indicator" class="status-indicator idle" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="status-text">待機中</span>
+          <span id="session-timer" class="timer tabular-nums">00:00</span>
+        </div>
+
+        <button id="btn-demo" class="btn btn-ghost" title="無需 API Key，立即預覽廣東話中英夾雜課堂的即時重點與分段逐字稿效果">
+          體驗示範
+        </button>
+
+        <button id="btn-settings" class="btn btn-secondary" title="設定 Gemini API Key 與擷取參數">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span class="hide-sm">設定</span>
+          <span id="api-key-dot" class="api-dot missing" title="尚未設定 Gemini API Key"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Views -->
+    <main class="main-area">
+      <!-- MODE 1: LIVE ZOOM MONITOR -->
+      <section id="view-live" class="view-section active" aria-label="即時 Zoom 監看工作區">
+        <!-- Session Control Strip -->
+        <div class="control-bar">
+          <div class="control-bar-left">
+            <input id="session-title-input" type="text" class="title-input" placeholder="輸入課堂或會議名稱（例如：AI 產品設計課 W3）" />
+            <div class="control-toggles">
+              <label class="toggle-chip" title="自動擷取 Zoom 畫面中的投影片、白板與短片內容">
+                <input id="toggle-vision" type="checkbox" checked />
+                <span>同時看畫面 (PPT / 短片)</span>
+              </label>
+              <label class="toggle-chip" title="同時收錄自己的麥克風聲音（發問或發言）">
+                <input id="toggle-mic" type="checkbox" />
+                <span>加收麥克風</span>
+              </label>
+              <label class="toggle-chip" title="分享 Chrome 分頁（如 Zoom 錄影連結）時，電腦喇叭靜音不干擾，AI 仍完整收音與截圖">
+                <input id="toggle-mute-local" type="checkbox" />
+                <span>背景靜音看片</span>
+              </label>
+              <label class="toggle-chip" title="當 Zoom 錄影或短片播完、連續靜音約 75 秒後，自動停止監看並幫你生成完整重點回顧">
+                <input id="toggle-auto-finish" type="checkbox" />
+                <span>播完自動整理</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="control-bar-right">
+            <button id="btn-start-live" class="btn btn-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
+              開始監看 Zoom / 短片
+            </button>
+            <button id="btn-pause-live" class="btn btn-secondary hidden">
+              暫停
+            </button>
+            <button id="btn-stop-live" class="btn btn-danger hidden">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+              結束並整理
+            </button>
+          </div>
+        </div>
+
+        <!-- Warning / Notice Banner (shown dynamically) -->
+        <div id="live-alert-banner" class="alert-banner hidden" role="alert"></div>
+
+        <!-- Mobile Sub-Tab Bar (only visible < 900px) -->
+        <div class="mobile-pane-tabs" role="tablist">
+          <button class="mobile-pane-tab active" data-pane="insights">即時重點與畫面</button>
+          <button class="mobile-pane-tab" data-pane="transcript">分段逐字稿</button>
+        </div>
+
+        <!-- Two-Column Workspace -->
+        <div class="workspace-grid">
+          <!-- LEFT PANE: Live Screen Preview + Real-time Key Takeaways + Full Review -->
+          <aside id="pane-insights" class="pane pane-left active-mobile-pane">
+            <!-- Live Visual & Audio Monitor Card -->
+            <div id="monitor-card" class="monitor-card collapsed">
+              <div class="monitor-header">
+                <div class="monitor-title-row">
+                  <span class="monitor-label">畫面與收音監控</span>
+                  <div class="audio-meter" title="即時收音音量">
+                    <div id="audio-meter-fill" class="audio-meter-fill"></div>
+                  </div>
+                  <span id="capture-stats" class="meta-text">等待開始</span>
+                </div>
+                <div class="monitor-actions">
+                  <button id="btn-snap-now" class="btn btn-xs btn-secondary" disabled title="立即擷取目前畫面納入下一段分析">
+                    立即截圖
+                  </button>
+                  <button id="btn-flush-now" class="btn btn-xs btn-secondary" disabled title="立即分析目前已錄內容，不等計時結束">
+                    立即分析
+                  </button>
+                  <button id="btn-toggle-preview" class="btn btn-xs btn-ghost" title="展開或收合即時畫面預覽">
+                    展開畫面
+                  </button>
+                </div>
+              </div>
+              <div id="monitor-preview-wrap" class="monitor-preview-wrap hidden">
+                <video id="live-video-preview" autoplay muted playsinline></video>
+                <div id="preview-empty-hint" class="preview-empty-hint">
+                  開始分享 Zoom 視窗或螢幕後，這裡會顯示 AI 正在「觀看」的畫面
+                </div>
+              </div>
+              <div id="chunk-progress-wrap" class="chunk-progress-wrap hidden">
+                <div class="chunk-progress-meta">
+                  <span id="chunk-status-label">下一次自動整理倒數</span>
+                  <span id="chunk-countdown" class="tabular-nums">45s</span>
+                </div>
+                <div class="progress-track">
+                  <div id="chunk-progress-bar" class="progress-bar"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-tabs inside Left Pane: Live Takeaways vs Full Review -->
+            <div class="pane-header">
+              <div class="sub-tabs" role="tablist">
+                <button id="subtab-takeaways" class="sub-tab active" data-subtab="takeaways">
+                  即時重點 <span id="takeaways-count" class="mini-count">0</span>
+                </button>
+                <button id="subtab-glossary" class="sub-tab" data-subtab="glossary">
+                  名詞速解 <span id="glossary-count" class="mini-count">0</span>
+                </button>
+                <button id="subtab-review" class="sub-tab" data-subtab="review">
+                  完整回顧
+                </button>
+              </div>
+              <button id="btn-generate-review" class="btn btn-xs btn-accent" disabled title="綜合目前所有逐字稿與畫面，生成結構化重點回顧與複習問題">
+                生成重點回顧
+              </button>
+            </div>
+
+            <!-- Live Takeaways List -->
+            <div id="panel-takeaways" class="pane-scroll active-subpanel">
+              <div id="takeaways-empty" class="empty-state">
+                <div class="empty-icon" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>
+                </div>
+                <h3>即時重點會自動出現在這裡</h3>
+                <p>點按上方「開始監看 Zoom / 短片」，選擇要分享的 Zoom 分頁或整個螢幕並勾選<strong>「分享音訊」</strong>。</p>
+                <div class="guide-steps">
+                  <div class="guide-step"><span class="step-num">1</span><span>支援廣東話主力、普通話與中英夾雜，自動轉為流暢繁體書面語</span></div>
+                  <div class="guide-step"><span class="step-num">2</span><span>每 25 秒自動提煉重點與術語解釋，幫你上課當下即時跟上</span></div>
+                  <div class="guide-step"><span class="step-num">3</span><span>自動偵測投影片與短片畫面變化，AI 替你「看完」並寫入筆記</span></div>
+                </div>
+              </div>
+              <div id="takeaways-list" class="takeaways-list"></div>
+            </div>
+
+            <!-- Glossary Panel -->
+            <div id="panel-glossary" class="pane-scroll hidden">
+              <div id="glossary-empty" class="empty-state compact">
+                <p>課堂或會議中出現專業術語或英文縮寫時，AI 會自動在此提供一句話白話解釋。</p>
+              </div>
+              <div id="glossary-list" class="glossary-list"></div>
+            </div>
+
+            <!-- Full Review Panel -->
+            <div id="panel-review" class="pane-scroll hidden">
+              <div id="review-empty" class="empty-state compact">
+                <p>累積逐字稿後，點擊右上角「生成重點回顧」，即可獲得全場核心摘要、主題架構、行動清單與自我複習題。</p>
+              </div>
+              <div id="review-content" class="review-content hidden"></div>
+            </div>
+          </aside>
+
+          <!-- RIGHT PANE: Segmented Formal Traditional Chinese Transcript -->
+          <section id="pane-transcript" class="pane pane-right">
+            <div class="pane-header">
+              <div class="pane-title-group">
+                <h2>分段逐字稿</h2>
+                <span class="style-pill">繁體書面語</span>
+              </div>
+              <div class="transcript-tools">
+                <div class="search-box">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input id="transcript-search" type="search" placeholder="搜尋逐字稿..." />
+                </div>
+                <button id="btn-copy-md" class="btn btn-xs btn-ghost" disabled title="複製完整筆記（含重點與逐字稿）">複製</button>
+                <button id="btn-export-md" class="btn btn-xs btn-secondary" disabled title="下載為 Markdown 學習筆記">匯出 .md</button>
+                <button id="btn-new-session" class="btn btn-xs btn-ghost" title="清空目前畫面並建立新筆記">新筆記</button>
+              </div>
+            </div>
+
+            <div id="transcript-scroll" class="pane-scroll">
+              <div id="transcript-empty" class="empty-state">
+                <div class="empty-icon" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
+                </div>
+                <h3>按主題自動分段的清晰逐字稿</h3>
+                <p>AI 會根據話題轉換自動分節並加上時間標記，將廣東話、普通話與英文內容整合成易讀的繁體書面語段落，並附上當時擷取的投影片或短片截圖。</p>
+                <button id="btn-empty-demo" class="btn btn-secondary">先看一個廣東話上課示範</button>
+              </div>
+              <div id="transcript-chapters" class="transcript-chapters"></div>
+              <div id="processing-indicator" class="processing-indicator hidden">
+                <span class="spinner"></span>
+                <span id="processing-text">正在以 Gemini 多模態分析音訊與畫面...</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- MODE 2: UPLOAD VIDEO / RECORDING ANALYSIS -->
+      <section id="view-upload" class="view-section hidden" aria-label="短片與錄影檔分析">
+        <div class="upload-container">
+          <div class="upload-header">
+            <h2>代替你看完短片或 Zoom 錄影檔</h2>
+            <p>直接拖放教學短片、Zoom 錄影檔（MP4 / WebM / MOV）或錄音檔（M4A / MP3 / WAV），AI 會同步「觀看畫面與聽取三語語音」，直接產出分段繁體書面語逐字稿與重點回顧。</p>
+          </div>
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="點擊或拖放影片或音訊檔案">
+            <input id="file-input" type="file" accept="video/*,audio/*,.mp4,.webm,.mov,.m4a,.mp3,.wav" hidden />
+            <div class="dropzone-icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <div class="dropzone-title">點擊選擇檔案，或將短片／錄影檔拖放至此</div>
+            <div class="dropzone-sub">支援 MP4、WebM、MOV、M4A、MP3、WAV（超過 18MB 會自動透過 Gemini File API 安全上傳）</div>
+          </div>
+
+          <div id="upload-file-card" class="upload-file-card hidden">
+            <div class="file-info">
+              <div id="upload-file-name" class="file-name"></div>
+              <div id="upload-file-meta" class="meta-text"></div>
+            </div>
+            <div class="upload-options">
+              <div class="form-row">
+                <input id="upload-context-hint" type="text" class="text-input" placeholder="選填：補充背景或專有名詞（例如：香港商業法、RAG）" />
+                <select id="select-video-fps" class="select-input" title="調整影片畫面抽樣頻率以節省 Token">
+                  <option value="0.5" selected>影片抽格：每 2 秒 1 格 (0.5 FPS，推薦省 50% Token)</option>
+                  <option value="1">影片抽格：每秒 1 格 (1 FPS，適合快速剪輯短片)</option>
+                  <option value="0.25">影片抽格：每 4 秒 1 格 (0.25 FPS，超長 Zoom 錄影最省)</option>
+                </select>
+              </div>
+              <div class="upload-actions">
+                <button id="btn-clear-file" class="btn btn-ghost">更換檔案</button>
+                <button id="btn-analyze-file" class="btn btn-primary">開始讓 AI 觀看並整理</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="upload-progress" class="upload-progress hidden">
+            <span class="spinner"></span>
+            <span id="upload-progress-text">正在準備檔案...</span>
+          </div>
+
+          <div id="upload-result-banner" class="alert-banner info hidden"></div>
+        </div>
+      </section>
+
+      <!-- MODE 3: SAVED HISTORY -->
+      <section id="view-history" class="view-section hidden" aria-label="歷史學習與會議筆記">
+        <div class="history-container">
+          <div class="history-header">
+            <div>
+              <h2>已儲存的學習與會議筆記</h2>
+              <p>所有筆記均安全儲存在你的瀏覽器本機空間，可隨時重新檢視、生成回顧或匯出 Markdown。</p>
+            </div>
+            <button id="btn-clear-history" class="btn btn-xs btn-ghost">清空全部</button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+          <div id="history-empty" class="empty-state">
+            <h3>尚未有儲存的筆記</h3>
+            <p>當你在「即時 Zoom 監看」或「短片分析」產生內容後，筆記會自動保存在這裡。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settings-title">設定與 AI 省費優化</h2>
+        <button id="btn-close-settings" class="icon-btn" aria-label="關閉設定">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="input-api-key">Gemini API Key <span class="required-tag">必填（實時功能）</span></label>
+          <div class="input-with-action">
+            <input id="input-api-key" type="password" class="text-input" placeholder="AIzaSy..." autocomplete="off" />
+            <button id="btn-toggle-key-vis" class="btn btn-xs btn-ghost" type="button">顯示</button>
+          </div>
+          <p class="field-hint">
+            金鑰僅儲存在你的瀏覽器本機（localStorage），直接與 Google Gemini API 通訊，不經任何第三方伺服器。可於
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 免費申請。
+          </p>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="select-model">Gemini 模型</label>
+            <select id="select-model" class="select-input">
+              <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite（推薦：最新高性價比、廣東話與畫面極準）</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash（進階旗艦 Flash：高難度專業課程）</option>
+              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite（輕量省費）</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite（舊版極致省費）</option>
+              <option value="custom">自訂模型名稱...</option>
+            </select>
+            <input id="input-custom-model" type="text" class="text-input hidden" placeholder="輸入模型 ID，例如 gemini-3.5-flash-lite" style="margin-top:8px;" />
+          </div>
+
+          <div class="form-group">
+            <label for="select-interval">自動整理頻率</label>
+            <select id="select-interval" class="select-input">
+              <option value="20">每 20 秒（最快即時重點）</option>
+              <option value="30">每 30 秒（較即時）</option>
+              <option value="45" selected>每 45 秒（推薦：省 Token 與語境最平衡）</option>
+              <option value="60">每 60 秒（最省 API 額度）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="select-frame-width">畫面截圖解析度（省 Token 優化）</label>
+            <select id="select-frame-width" class="select-input">
+              <option value="768" selected>768px 經濟清晰（推薦：每張僅 258 tokens，省 50%）</option>
+              <option value="1024">1024px 高清細字（每張 516 tokens，適合極小程式碼）</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="select-thinking-level">即時整理思考深度</label>
+            <select id="select-thinking-level" class="select-input">
+              <option value="minimal" selected>Minimal 極速省費（推薦：省 30–50% Output Token）</option>
+              <option value="low">Low 輕度推理（複雜邏輯課程）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="select-primary-lang">主力語言設定</label>
+            <select id="select-primary-lang" class="select-input">
+              <option value="cantonese-mix" selected>廣東話主力 ＋ 普通話 ＋ 英文（香港課堂／會議）</option>
+              <option value="mandarin-mix">普通話主力 ＋ 廣東話 ＋ 英文</option>
+              <option value="english-mix">英文主力 ＋ 廣東話 ＋ 普通話</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="select-writing-style">輸出文字風格</label>
+            <select id="select-writing-style" class="select-input">
+              <option value="formal-tc" selected>統一整理為流暢繁體書面語（保留英文專有名詞）</option>
+              <option value="cantonese-transcript">逐字稿保留廣東話口語、重點用繁體書面語</option>
+              <option value="original-lang">按原講者語言忠實記錄</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="input-domain-glossary">常用專有名詞／課程背景提示（選填）</label>
+          <textarea id="input-domain-glossary" class="textarea-input" rows="2" placeholder="例如：本課程為香港商業法與 ESG，常出現 HKEX、IFRS、碳審計等詞彙..."></textarea>
+        </div>
+
+        <div id="api-test-result" class="api-test-result hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-test-api" class="btn btn-secondary" type="button">測試連線</button>
+        <button id="btn-save-settings" class="btn btn-primary" type="button">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Capture Guide Modal (Shown before getDisplayMedia) -->
+  <div id="capture-guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2 id="guide-title">開始前小提示：記得勾選「分享音訊」</h2>
+        <button id="btn-close-guide" class="icon-btn" aria-label="關閉">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="guide-lead">點擊下方按鈕後，Chrome／Edge 會彈出選擇畫面視窗，請按你的 Zoom 使用方式選擇：</p>
+        <ul class="guide-bullets">
+          <li><strong>桌面版 Zoom App（Windows / macOS）</strong>：切換到<strong>「整個螢幕 (Entire Screen)」</strong>分頁，並開啟底部的<strong>「同時分享系統音訊 (Share system audio)」</strong>。</li>
+          <li><strong>網頁版 Zoom 或線上短片（Zoom 雲端錄影連結／YouTube）</strong>：選擇該<strong>「Chrome 分頁」</strong>，並確認已勾選<strong>「同時分享分頁音訊」</strong>。</li>
+          <li><strong>想讓 AI 替你「靜音自動睇完」Zoom 錄影？</strong>：勾選上方的<strong>「背景靜音看片」＋「播完自動整理」</strong>，並在 Zoom 錄影分頁開 <strong>1.5x 倍速</strong>播放即可！（註：靜音功能需選擇 Chrome 分頁才生效）</li>
+        </ul>
+        <label class="checkbox-row">
+          <input id="skip-guide-checkbox" type="checkbox" />
+          <span>下次直接開啟選擇視窗，不再顯示此提示</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-guide" class="btn btn-ghost" type="button">取消</button>
+        <button id="btn-confirm-capture" class="btn btn-primary" type="button">選擇 Zoom 畫面並開始</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="lightbox-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="檢視擷取畫面">
+    <div class="lightbox-content">
+      <button id="btn-close-lightbox" class="lightbox-close" aria-label="關閉預覽">&times;</button>
+      <img id="lightbox-img" src="" alt="擷取的投影片或短片畫面" />
+      <div id="lightbox-caption" class="lightbox-caption"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="capture.js"></script>
+  <script src="gemini.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
