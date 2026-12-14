@@ -74,7 +74,8 @@
     writingStyle: 'formal-tc',
     domainGlossary: '',
     skipGuide: false,
-    leftPanePct: 54
+    leftPanePct: 54,
+    previewHeightPx: 300
   };
 
   const state = {
@@ -984,6 +985,8 @@
   function setPreviewExpanded(expanded) {
     state.previewExpanded = expanded;
     $('monitor-preview-wrap').classList.toggle('hidden', !expanded);
+    const resizer = $('preview-resizer');
+    if (resizer) resizer.classList.toggle('hidden', !expanded);
     $('btn-toggle-preview').textContent = expanded ? '收合畫面' : '展開畫面';
   }
 
@@ -1949,9 +1952,66 @@
     });
   }
 
+  function applyPreviewHeight(px) {
+    const maxPx = Math.max(360, Math.round(window.innerHeight * 0.75));
+    const clamped = Math.min(maxPx, Math.max(140, Math.round(px)));
+    const wrap = $('monitor-preview-wrap');
+    if (wrap) {
+      wrap.style.setProperty('--preview-height', `${clamped}px`);
+    }
+    return clamped;
+  }
+
+  function initPreviewResizer() {
+    const wrap = $('monitor-preview-wrap');
+    const resizer = $('preview-resizer');
+    if (!wrap || !resizer) return;
+
+    applyPreviewHeight(Number(state.settings.previewHeightPx) || 300);
+
+    let isDragging = false;
+    let startY = 0;
+    let startH = 300;
+
+    resizer.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      startY = e.clientY;
+      startH = wrap.getBoundingClientRect().height || 300;
+      resizer.classList.add('dragging');
+      document.body.style.userSelect = 'none';
+      try { resizer.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+    });
+
+    resizer.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const nextH = startH + (e.clientY - startY);
+      state.settings.previewHeightPx = applyPreviewHeight(nextH);
+    });
+
+    const endDrag = (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      resizer.classList.remove('dragging');
+      document.body.style.userSelect = '';
+      try { resizer.releasePointerCapture(e.pointerId); } catch (_) {}
+      saveSettingsToStorage();
+    };
+
+    resizer.addEventListener('pointerup', endDrag);
+    resizer.addEventListener('pointercancel', endDrag);
+
+    resizer.addEventListener('dblclick', () => {
+      state.settings.previewHeightPx = applyPreviewHeight(300);
+      saveSettingsToStorage();
+      showToast('已重設課堂畫面高度');
+    });
+  }
+
   function init() {
     bindEvents();
     initSplitResizer();
+    initPreviewResizer();
     updateApiDot();
     renderAll();
     renderHistoryList();
