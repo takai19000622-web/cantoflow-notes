@@ -339,8 +339,8 @@
       headers['Authorization'] = `Bearer ${apiKey.trim()}`;
     }
     if (isOpenRouter) {
-      headers['HTTP-Referer'] = window.location.origin || 'https://cantoflow-notes';
-      headers['X-Title'] = 'CantoFlow';
+      headers['HTTP-Referer'] = window.location.origin || 'https://takai19000622-web.github.io/cantoflow-notes/';
+      headers['X-Title'] = 'BanDuShuTong';
     }
 
     let userContent;
@@ -671,7 +671,7 @@
   "glossary": [{"term": "術語或英文縮寫", "explanation": "一句話白話解釋"}]
 }`;
 
-    const systemInstruction = `你是「粵聽筆記 CantoFlow」，專精香港廣東話、普通話及英文三語課堂與會議的即時學習助手。
+    const systemInstruction = `你是「伴讀書童」，專精香港廣東話、普通話及英文三語課堂與會議的即時學習助手。
 ${langRules}
 守則：
 1. 結合語音內容與畫面截圖（Zoom 投影片、短片字幕、圖表、白板），利用畫面校正專有名詞；若有新增畫面重點，用 1-2 句寫入 visual_summary，否則回傳 ""。
@@ -1020,7 +1020,7 @@ ${providerConfig.provider !== 'gemini' ? '\n' + jsonShapeReminder : ''}`;
       }
 
       onProgress && onProgress('AI 正在完整觀看短片／聽取錄音，並製作分段逐字稿與重點回顧...');
-      const systemInstruction = `你是「粵聽筆記 CantoFlow」，負責代替用戶完整觀看教學短片、Zoom 錄影檔或聆聽錄音，產出按主題分段的繁體書面語逐字稿與學習回顧。\n${langRules}`;
+      const systemInstruction = `你是「伴讀書童」，負責代替用戶完整觀看教學短片、Zoom 錄影檔或聆聽錄音，產出按主題分段的繁體書面語逐字稿與學習回顧。\n${langRules}`;
 
       return callGeminiApi({
         apiKey: providerConfig.apiKey,
@@ -1052,7 +1052,7 @@ ${providerConfig.provider !== 'gemini' ? '\n' + jsonShapeReminder : ''}`;
 
     onProgress && onProgress(`正在交由 ${providerConfig.model} 整理分段繁體書面語逐字稿與重點回顧...`);
     const jsonShapeReminder = `請嚴格只輸出一個有效 JSON 物件：{suggested_title, chapters:[{title,start_seconds,detected_languages,segments:[{start_seconds,transcript_paragraph,visual_summary}],takeaways:[{tag,point,detail}]}], glossary:[{term,explanation}], review:{executive_summary,key_chapters:[{title,summary,bullets}],action_items,review_questions:[{question,answer}]}}`;
-    const systemInstruction = `你是「粵聽筆記 CantoFlow」，請將整段語音辨識文字按主題分段整理為流暢繁體書面語逐字稿、即時重點、名詞速解與完整重點回顧。\n${langRules}\n${jsonShapeReminder}`;
+    const systemInstruction = `你是「伴讀書童」，請將整段語音辨識文字按主題分段整理為流暢繁體書面語逐字稿、即時重點、名詞速解與完整重點回顧。\n${langRules}\n${jsonShapeReminder}`;
 
     const res = await callTextOrVisionJson({
       providerConfig,

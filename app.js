@@ -1171,7 +1171,7 @@
   function buildMarkdownDocument() {
     const s = state.session;
     const lines = [];
-    lines.push(`# ${s.title || '粵聽筆記學習紀錄'}`);
+    lines.push(`# ${s.title || '伴讀書童學習紀錄'}`);
     lines.push(`> 建立時間：${new Date(s.createdAt).toLocaleString('zh-HK')} ｜ 整理風格：繁體書面語\n`);
 
     if (s.review) {
@@ -1250,7 +1250,7 @@
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const safeName = (state.session.title || 'cantoflow-notes').replace(/[\\/:*?"<>|]/g, '_');
+    const safeName = (state.session.title || '伴讀書童-筆記').replace(/[\\/:*?"<>|]/g, '_');
     a.href = url;
     a.download = `${safeName}.md`;
     document.body.appendChild(a);
@@ -1291,7 +1291,7 @@
 
     ctx.fillStyle = '#64748B';
     ctx.font = '400 12px sans-serif';
-    ctx.fillText('Zoom 共享投影片模擬截圖 · CantoFlow 視覺監看', 36, 334);
+    ctx.fillText('Zoom 共享投影片模擬截圖 · 伴讀書童 視覺監看', 36, 334);
     return c.toDataURL('image/jpeg', 0.8);
   }
 
