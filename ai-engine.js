@@ -58,15 +58,15 @@
       needsStt: true,
       canReuseKeyForStt: false,
       defaultBaseUrl: 'https://openrouter.ai/api/v1',
-      defaultModel: 'anthropic/claude-sonnet-4',
+      defaultModel: 'openai/gpt-4.1-mini',
       keyUrl: 'https://openrouter.ai/keys',
       keyPlaceholder: 'sk-or-v1-...',
       supportsVision: true,
       models: [
-        { id: 'anthropic/claude-sonnet-4', label: 'anthropic/claude-sonnet-4（繁體書面語極自然）' },
-        { id: 'openai/gpt-4.1-mini', label: 'openai/gpt-4.1-mini（快速平價＋看圖）' },
-        { id: 'google/gemini-2.5-flash', label: 'google/gemini-2.5-flash（多模態性價比）' },
-        { id: 'deepseek/deepseek-chat-v3-0324', label: 'deepseek/deepseek-chat-v3（高性價比文字整理）' },
+        { id: 'openai/gpt-4.1-mini', label: 'openai/gpt-4.1-mini（推薦：快速平價＋看投影片＋繁體書面語佳）' },
+        { id: 'anthropic/claude-sonnet-4', label: 'anthropic/claude-sonnet-4（繁體文筆最細緻＋看圖）' },
+        { id: 'google/gemini-2.5-flash', label: 'google/gemini-2.5-flash（多模態高性價比）' },
+        { id: 'deepseek/deepseek-chat-v3-0324', label: 'deepseek/deepseek-chat-v3（超省錢文字整理）' },
         { id: 'qwen/qwen2.5-vl-72b-instruct', label: 'qwen/qwen2.5-vl-72b-instruct（中文＋看圖）' }
       ]
     },
@@ -558,29 +558,67 @@
       });
     }
 
-    // OpenAI / OpenRouter / Custom OpenAI-Compatible
-    return callOpenAICompatibleChat({
-      baseUrl: providerConfig.baseUrl,
-      apiKey: providerConfig.apiKey,
-      model: providerConfig.model,
-      systemInstruction,
-      userText,
-      frames,
-      supportsVision: providerConfig.supportsVision !== false,
-      isOpenRouter: p === 'openrouter'
-    });
+    // OpenAI / OpenRouter / Custom OpenAI-Compatible (with automatic text-only fallback if model rejects images)
+    const useVision = providerConfig.supportsVision !== false && frames.length > 0;
+    try {
+      return await callOpenAICompatibleChat({
+        baseUrl: providerConfig.baseUrl,
+        apiKey: providerConfig.apiKey,
+        model: providerConfig.model,
+        systemInstruction,
+        userText,
+        frames: useVision ? frames : [],
+        supportsVision: useVision,
+        isOpenRouter: p === 'openrouter'
+      });
+    } catch (err) {
+      const msg = String(err && err.message || '').toLowerCase();
+      if (useVision && (msg.includes('image') || msg.includes('vision') || msg.includes('multimodal') || msg.includes('content'))) {
+        return await callOpenAICompatibleChat({
+          baseUrl: providerConfig.baseUrl,
+          apiKey: providerConfig.apiKey,
+          model: providerConfig.model,
+          systemInstruction,
+          userText,
+          frames: [],
+          supportsVision: false,
+          isOpenRouter: p === 'openrouter'
+        });
+      }
+      throw err;
+    }
   }
 
   // =========================================================================
   // Public High-Level API Methods
   // =========================================================================
 
+  async function verifySttEndpoint(sttConfig) {
+    if (!sttConfig || !sttConfig.baseUrl) return { checked: false, ok: false, note: '未設定 STT 端點' };
+    const cleanBase = String(sttConfig.baseUrl).replace(/\/+$/, '');
+    const apiKey = String(sttConfig.apiKey || '').trim();
+    const isLocal = cleanBase.includes('localhost') || cleanBase.includes('127.0.0.1');
+    if (!apiKey && !isLocal) {
+      return { checked: false, ok: false, note: '尚未填寫下方 STT 金鑰，開始監看 Zoom 前請記得補上' };
+    }
+    try {
+      const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+      const res = await fetch(`${cleanBase}/models`, { method: 'GET', headers });
+      if (!res.ok) {
+        return { checked: true, ok: false, note: `STT 金鑰驗證失敗（HTTP ${res.status}），請檢查 Groq／STT API Key` };
+      }
+      return { checked: true, ok: true, note: `STT（${sttConfig.model}）金鑰亦驗證通過！` };
+    } catch (_) {
+      return { checked: true, ok: true, note: `已配置 STT（${sttConfig.model}）` };
+    }
+  }
+
   async function testConnection({ providerConfig, sttConfig }) {
     const { data, usage } = await callTextOrVisionJson({
       providerConfig,
       thinkingLevel: 'minimal',
       systemInstruction: '你是一個連線測試助手，只輸出純 JSON。',
-      userText: '請回覆 JSON：{"ok": true, "message": "連線成功，已準備好處理三語課堂與會議！"}',
+      userText: '請回覆 JSON：{"ok": true, "message": "主模型連線成功！"}',
       responseSchema: {
         type: 'OBJECT',
         properties: { ok: { type: 'BOOLEAN' }, message: { type: 'STRING' } },
@@ -590,13 +628,11 @@
 
     let extra = '';
     if (providerConfig.provider !== 'gemini') {
-      const hasSttKey = Boolean(
-        (sttConfig && sttConfig.apiKey && sttConfig.apiKey.trim()) ||
-        (sttConfig && sttConfig.baseUrl && (sttConfig.baseUrl.includes('localhost') || sttConfig.baseUrl.includes('127.0.0.1')))
-      );
-      extra = hasSttKey
-        ? `（語音轉文字將使用 ${sttConfig.model}）`
-        : '（提醒：尚未填寫下方語音轉文字 STT 金鑰，開始監看 Zoom 音訊前請記得補上）';
+      const sttCheck = await verifySttEndpoint(sttConfig);
+      if (sttCheck.checked && !sttCheck.ok) {
+        throw new Error(`主模型連線成功，但 ${sttCheck.note}`);
+      }
+      extra = sttCheck.note ? ` ${sttCheck.note}` : '';
     }
 
     return {
