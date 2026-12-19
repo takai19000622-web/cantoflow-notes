@@ -31,6 +31,7 @@
       this.suppressLocalAudio = !!options.suppressLocalAudio;
       this.autoFinishOnSilence = !!options.autoFinishOnSilence;
       this.silenceThresholdSec = options.silenceThresholdSec || 75;
+      this.playbackSpeed = this._normalizeSpeed(options.playbackSpeed);
       this.videoElement = options.videoElement || null;
 
       this.onChunkReady = options.onChunkReady || (() => {});
@@ -56,7 +57,9 @@
       this.isPaused = false;
       this.sessionStartMs = 0;
       this.chunkStartOffsetSec = 0;
+      this.chunkStartVideoSec = 0;
       this.elapsedSec = 0;
+      this.videoElapsedSec = 0;
       this.chunkElapsedSec = 0;
       this.hasDetectedAudioActivity = false;
       this.continuousSilentSec = 0;
@@ -183,7 +186,9 @@
       this.isPaused = false;
       this.sessionStartMs = Date.now();
       this.elapsedSec = 0;
+      this.videoElapsedSec = 0;
       this.chunkStartOffsetSec = 0;
+      this.chunkStartVideoSec = 0;
       this.chunkElapsedSec = 0;
       this.hasDetectedAudioActivity = false;
       this.continuousSilentSec = 0;
@@ -211,6 +216,16 @@
         hasMicAudio,
         hasVideo: displayVideoTracks.length > 0
       };
+    }
+
+    _normalizeSpeed(rate) {
+      const n = Number(rate);
+      if (!Number.isFinite(n) || n <= 0) return 1;
+      return Math.min(4, Math.max(0.5, Math.round(n * 100) / 100));
+    }
+
+    setPlaybackSpeed(rate) {
+      this.playbackSpeed = this._normalizeSpeed(rate);
     }
 
     setVisionEnabled(enabled) {
@@ -260,8 +275,11 @@
       if (!this.isRunning || this.isFlushing) return;
       this.isFlushing = true;
 
-      const startSec = this.chunkStartOffsetSec;
-      const endSec = this.elapsedSec;
+      const rawStartSec = this.chunkStartOffsetSec;
+      const rawEndSec = this.elapsedSec;
+      const startSec = Math.round(this.chunkStartVideoSec);
+      const endSec = Math.round(this.videoElapsedSec);
+      const chunkSpeed = this.playbackSpeed;
 
       // Ensure at least one current screenshot is attached if vision is enabled and none captured in this chunk
       if (this.captureVision && this.pendingFrames.length === 0) {
@@ -270,7 +288,8 @@
 
       const framesToSend = this._selectRepresentativeFrames(this.pendingFrames, 3);
       this.pendingFrames = [];
-      this.chunkStartOffsetSec = endSec;
+      this.chunkStartOffsetSec = rawEndSec;
+      this.chunkStartVideoSec = this.videoElapsedSec;
       this.chunkElapsedSec = 0;
 
       try {
@@ -293,7 +312,10 @@
             mimeType: this.mimeType || (audioBlob ? audioBlob.type : 'audio/webm'),
             frames: framesToSend,
             startSec,
-            endSec
+            endSec,
+            rawStartSec,
+            rawEndSec,
+            playbackSpeed: chunkSpeed
           });
         }
       } finally {
@@ -390,7 +412,7 @@
         base64,
         dataUrl,
         mimeType: 'image/jpeg',
-        timestampSec: this.elapsedSec,
+        timestampSec: Math.round(this.videoElapsedSec),
         reason
       };
 
@@ -474,9 +496,10 @@
       this.tickTimer = setInterval(() => {
         if (!this.isRunning || this.isPaused) return;
         this.elapsedSec += 1;
+        this.videoElapsedSec += this.playbackSpeed;
         this.chunkElapsedSec += 1;
         const remaining = Math.max(0, this.intervalSec - this.chunkElapsedSec);
-        this.onCountdownTick(this.elapsedSec, remaining, this.intervalSec);
+        this.onCountdownTick(this.elapsedSec, remaining, this.intervalSec, Math.round(this.videoElapsedSec));
 
         // Sample audio directly inside setInterval so background tabs still detect silence accurately
         const level = Math.max(this.latestAudioLevel, this._readAudioLevel());

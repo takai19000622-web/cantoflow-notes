@@ -126,6 +126,15 @@
                 <input id="toggle-auto-finish" type="checkbox" />
                 <span>播完自動整理</span>
               </label>
+              <div id="speed-control" class="speed-chip" role="group" aria-label="錄影倍速換算" title="若 Zoom 錄影或短片以快放播放，選擇對應倍速即可自動將逐字稿與重點時間軸換算回原片真實時間點">
+                <span class="speed-label">倍速換算</span>
+                <div class="speed-pills">
+                  <button type="button" class="speed-btn active" data-speed="1" aria-pressed="true">1x</button>
+                  <button type="button" class="speed-btn" data-speed="1.25" aria-pressed="false">1.25x</button>
+                  <button type="button" class="speed-btn" data-speed="1.5" aria-pressed="false">1.5x</button>
+                  <button type="button" class="speed-btn" data-speed="2" aria-pressed="false">2x</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -265,6 +274,7 @@
               <div class="pane-title-group">
                 <h2>分段逐字稿</h2>
                 <span class="style-pill">繁體書面語</span>
+                <span id="speed-indicator-pill" class="style-pill speed-pill-badge hidden" title="逐字稿與重點的時間標記已依錄影倍速換算回原片真實時間點">原片時間軸 · 1.5x</span>
               </div>
               <div class="transcript-tools">
                 <div class="search-box">
@@ -523,7 +533,7 @@
         <ul class="guide-bullets">
           <li><strong>桌面版 Zoom App（Windows / macOS）</strong>：切換到<strong>「整個螢幕 (Entire Screen)」</strong>分頁，並開啟底部的<strong>「同時分享系統音訊 (Share system audio)」</strong>。</li>
           <li><strong>網頁版 Zoom 或線上短片（Zoom 雲端錄影連結／YouTube）</strong>：選擇該<strong>「Chrome 分頁」</strong>，並確認已勾選<strong>「同時分享分頁音訊」</strong>。</li>
-          <li><strong>想讓 AI 替你「靜音自動睇完」Zoom 錄影？</strong>：勾選上方的<strong>「背景靜音看片」＋「播完自動整理」</strong>，並在 Zoom 錄影分頁開 <strong>1.5x 倍速</strong>播放即可！（註：靜音功能需選擇 Chrome 分頁才生效）</li>
+          <li><strong>想讓 AI 替你「靜音自動睇完」Zoom 錄影？</strong>：勾選上方的<strong>「背景靜音看片」＋「播完自動整理」</strong>，再把<strong>「倍速換算」切到 1.5x</strong>（並於 Zoom 分頁開 1.5x 播放），時間軸就會自動對應原片真實時間點！（註：靜音功能需選擇 Chrome 分頁才生效）</li>
         </ul>
         <label class="checkbox-row">
           <input id="skip-guide-checkbox" type="checkbox" />

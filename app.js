@@ -75,7 +75,8 @@
     domainGlossary: '',
     skipGuide: false,
     leftPanePct: 54,
-    previewHeightPx: 300
+    previewHeightPx: 300,
+    playbackSpeed: 1
   };
 
   const state = {
@@ -113,6 +114,7 @@
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       durationSec: 0,
+      playbackSpeed: 1,
       chapters: [],
       takeaways: [],
       glossary: [],
@@ -383,6 +385,68 @@
     renderUsage();
   }
 
+  const ALLOWED_SPEEDS = [1, 1.25, 1.5, 2];
+
+  function getPlaybackSpeed() {
+    const raw = Number(state.settings.playbackSpeed || 1);
+    return ALLOWED_SPEEDS.includes(raw) ? raw : 1;
+  }
+
+  function updateSpeedUi() {
+    const speed = getPlaybackSpeed();
+    const wrap = $('speed-control');
+    if (wrap) {
+      wrap.classList.toggle('is-fast', speed > 1);
+      wrap.querySelectorAll('.speed-btn').forEach((btn) => {
+        const btnSpeed = Number(btn.getAttribute('data-speed'));
+        const isActive = btnSpeed === speed;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+      });
+    }
+
+    const badge = $('speed-indicator-pill');
+    if (badge) {
+      const displaySpeed = state.capture
+        ? speed
+        : (state.session.chapters.length > 0 && Number(state.session.playbackSpeed || 1) > 1
+            ? Number(state.session.playbackSpeed)
+            : speed);
+      if (displaySpeed > 1) {
+        badge.textContent = `原片時間軸 · ${displaySpeed}x`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+  }
+
+  function setPlaybackSpeed(rate, silent = false) {
+    const next = ALLOWED_SPEEDS.includes(Number(rate)) ? Number(rate) : 1;
+    state.settings.playbackSpeed = next;
+    saveSettingsToStorage();
+
+    if (state.capture) {
+      state.capture.setPlaybackSpeed(next);
+      state.session.playbackSpeed = next;
+    } else if (!state.session.chapters.length) {
+      state.session.playbackSpeed = next;
+    }
+
+    updateSpeedUi();
+    renderUsage();
+
+    if (!silent) {
+      if (next === 1) {
+        showToast('已切回 1x 原速時間軸');
+      } else if (next === 2 && (state.settings.intervalSec || 45) > 30) {
+        showToast('已開啟 2x 倍速換算：時間軸將對應原片（建議於設定將整理頻率調為 30 秒更佳）');
+      } else {
+        showToast(`已開啟 ${next}x 錄影倍速換算：逐字稿與重點將自動對應原片真實時間點`);
+      }
+    }
+  }
+
   function renderUsage() {
     const u = state.session.usage || createEmptyUsage();
     const cfg = getActiveProviderConfig();
@@ -398,6 +462,7 @@
     $('usage-reqs-val').textContent = `${u.requests} 次`;
     $('usage-cost-detail').textContent = `HK$${hkd.toFixed(2)} ($${usd.toFixed(4)} USD)`;
 
+    const speed = getPlaybackSpeed();
     const tags = [
       `${state.settings.maxFrameWidth || 768}px 截圖${(state.settings.maxFrameWidth || 768) === 768 ? '（省 50%）' : ''}`,
       cfg.provider === 'gemini'
@@ -405,6 +470,9 @@
         : `STT: ${getActiveSttConfig().model}`,
       `每 ${state.settings.intervalSec || 45}s 整理`
     ];
+    if (speed > 1) {
+      tags.push(`${speed}x 原片時間軸`);
+    }
     $('usage-savings-tags').innerHTML = tags.map((t) => `<span class="saving-tag">${escapeHtml(t)}</span>`).join('');
   }
 
@@ -414,6 +482,7 @@
     renderTranscript();
     renderReview();
     renderUsage();
+    updateSpeedUi();
     updateActionButtons();
   }
 
@@ -743,6 +812,9 @@
     }
 
     state.session.durationSec = Math.max(state.session.durationSec, chunk.endSec || 0);
+    if (chunk.playbackSpeed && chunk.playbackSpeed > 1) {
+      state.session.playbackSpeed = chunk.playbackSpeed;
+    }
     renderAll();
     persistCurrentSession();
 
@@ -770,12 +842,18 @@
     while (state.chunkQueue.length > 0) {
       const chunk = state.chunkQueue.shift();
       $('processing-indicator').classList.remove('hidden');
-      $('processing-text').textContent = `正在分析 ${formatSec(chunk.startSec)} – ${formatSec(chunk.endSec)}（音訊${chunk.frames.length ? ' ＋ ' + chunk.frames.length + ' 張畫面' : ''}）...`;
+      const speedNote = chunk.playbackSpeed && chunk.playbackSpeed > 1 ? ` · ${chunk.playbackSpeed}x 原片時間` : '';
+      $('processing-text').textContent = `正在分析 ${formatSec(chunk.startSec)} – ${formatSec(chunk.endSec)}（音訊${chunk.frames.length ? ' ＋ ' + chunk.frames.length + ' 張畫面' : ''}${speedNote}）...`;
 
       try {
         const lastCh = state.session.chapters[state.session.chapters.length - 1];
         const providerConfig = getActiveProviderConfig();
         const sttConfig = getActiveSttConfig();
+        const audioDurationSec = Math.max(
+          5,
+          ((chunk.rawEndSec != null ? chunk.rawEndSec : chunk.endSec) || 45) -
+          ((chunk.rawStartSec != null ? chunk.rawStartSec : chunk.startSec) || 0)
+        );
         const { data: result, usage } = await AI.analyzeLiveChunk({
           providerConfig,
           sttConfig,
@@ -784,6 +862,7 @@
           frames: chunk.frames,
           startSec: chunk.startSec,
           endSec: chunk.endSec,
+          audioDurationSec,
           recentContext: getRecentContextSnippet(),
           currentChapterTitle: lastCh ? lastCh.title : '',
           primaryLang: state.settings.primaryLang,
@@ -855,6 +934,8 @@
 
     const muteLocal = $('toggle-mute-local').checked;
     const autoFinish = $('toggle-auto-finish').checked;
+    const activeSpeed = getPlaybackSpeed();
+    state.session.playbackSpeed = activeSpeed;
 
     const capture = new window.CantoFlowCapture.SessionCapture({
       intervalSec: state.settings.intervalSec,
@@ -864,6 +945,7 @@
       suppressLocalAudio: muteLocal,
       autoFinishOnSilence: autoFinish,
       silenceThresholdSec: 75,
+      playbackSpeed: activeSpeed,
       videoElement: $('live-video-preview'),
       onAudioLevel: (lvl) => {
         $('audio-meter-fill').style.width = `${lvl}%`;
@@ -871,8 +953,14 @@
       onFrameCaptured: (_frame, total) => {
         $('capture-stats').textContent = `監看中 · 已擷取 ${total} 張畫面`;
       },
-      onCountdownTick: (elapsed, remaining, total) => {
-        $('session-timer').textContent = formatSec(elapsed);
+      onCountdownTick: (elapsed, remaining, total, videoElapsed) => {
+        const displaySec = videoElapsed != null ? videoElapsed : elapsed;
+        const timerEl = $('session-timer');
+        timerEl.textContent = formatSec(displaySec);
+        const curSpeed = getPlaybackSpeed();
+        timerEl.title = curSpeed > 1
+          ? `原片時間 ${formatSec(displaySec)}（實際錄製 ${formatSec(elapsed)} · ${curSpeed}x 倍速換算）`
+          : `錄製時間 ${formatSec(elapsed)}`;
         $('chunk-countdown').textContent = `${remaining}s`;
         const pct = Math.min(100, Math.round(((total - remaining) / total) * 100));
         $('chunk-progress-bar').style.width = `${pct}%`;
@@ -1172,7 +1260,10 @@
     const s = state.session;
     const lines = [];
     lines.push(`# ${s.title || '伴讀書童學習紀錄'}`);
-    lines.push(`> 建立時間：${new Date(s.createdAt).toLocaleString('zh-HK')} ｜ 整理風格：繁體書面語\n`);
+    const speedNote = s.playbackSpeed && s.playbackSpeed > 1
+      ? ` ｜ 錄影倍速換算：${s.playbackSpeed}x（時間軸對應原片）`
+      : '';
+    lines.push(`> 建立時間：${new Date(s.createdAt).toLocaleString('zh-HK')} ｜ 整理風格：繁體書面語${speedNote}\n`);
 
     if (s.review) {
       lines.push('## 核心摘要');
@@ -1706,6 +1797,13 @@
     });
     $('toggle-auto-finish').addEventListener('change', (e) => {
       if (state.capture) state.capture.setAutoFinishEnabled(e.target.checked);
+    });
+
+    // Playback speed timestamp conversion selector
+    document.querySelectorAll('#speed-control .speed-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setPlaybackSpeed(Number(btn.getAttribute('data-speed')));
+      });
     });
 
     // Live control buttons

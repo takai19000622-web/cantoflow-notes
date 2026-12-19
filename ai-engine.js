@@ -650,6 +650,7 @@
     frames = [],
     startSec = 0,
     endSec = 45,
+    audioDurationSec = null,
     recentContext = '',
     currentChapterTitle = '',
     primaryLang = 'cantonese-mix',
@@ -760,10 +761,11 @@ ${providerConfig.provider !== 'gemini' ? '\n' + jsonShapeReminder : ''}`;
     let sttUsd = 0;
 
     if (audioBlob) {
+      const actualDur = audioDurationSec != null ? audioDurationSec : ((endSec || 45) - (startSec || 0));
       const sttRes = await transcribeAudioViaStt({
         audioBlob,
         audioMimeType,
-        durationSec: Math.max(5, (endSec || 45) - (startSec || 0)),
+        durationSec: Math.max(5, actualDur),
         sttConfig,
         domainGlossary
       });
